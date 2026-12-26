@@ -324,6 +324,10 @@ def update_telemetry_ui(res):
             crit_label = res["drowsiness_state"]
         elif res["distraction_res"]["is_distracted"]:
             crit_label = res["distraction_state"]
+        elif res["drowsiness_severity"] in ("HIGH", "EMERGENCY"):
+            crit_label = res["drowsiness_state"]
+        elif res["distraction_severity"] == "HIGH":
+            crit_label = res["distraction_state"]
         else:
             crit_label = f"High Risk (DRI: {res['dri_score']:.0f}%)"
         badge_html = f"<div class='status-badge-danger'>🚨 {crit_label}</div>"
@@ -341,10 +345,16 @@ def update_telemetry_ui(res):
     dri_placeholder.metric("Driver Risk Index (DRI)", f"{res['dri_score']:.0f}%", dri_delta)
 
     # EAR & Phone
+    if res["eye_closed_duration"] > 0:
+        ear_delta = f"{res['eye_closed_duration']:.1f}s Closed"
+    elif res["face_detected"] and res["ear"] < ear_thresh:
+        ear_delta = "Eyes Closed"
+    else:
+        ear_delta = "Eyes Open"
     ear_placeholder.metric(
         "Eye Aspect Ratio (EAR)",
         f"{res['ear']:.3f}",
-        f"{res['eye_closed_duration']:.1f}s Closed" if res["eye_closed_duration"] > 0 else "Eyes Open",
+        ear_delta,
     )
     phone_status_str = res["distraction_state"]
     phone_placeholder.metric(
@@ -584,6 +594,27 @@ elif input_mode == "📸 Browser Camera (Snapshot)":
         else:
             frame = resize_frame(frame, max_width=640)
             res = engine.process_frame(frame)
+
+            # In single-frame snapshot mode, temporal duration is always 0.0s,
+            # so evaluate instantaneous EAR, MAR, and phone detections directly.
+            if res["face_detected"] and res["ear"] < ear_thresh:
+                res["drowsiness_state"] = "EYES CLOSED (DROWSINESS)"
+                res["drowsiness_severity"] = "HIGH"
+                res["dri_score"] = min(100.0, round(res["dri_score"] + 45.0, 1))
+                res["is_critical_alert"] = True
+            elif res["face_detected"] and res["mar"] > yawn_thresh:
+                if res["drowsiness_severity"] == "LOW":
+                    res["drowsiness_state"] = "YAWNING (EARLY FATIGUE)"
+                    res["drowsiness_severity"] = "MEDIUM"
+                res["dri_score"] = min(100.0, round(res["dri_score"] + 10.0, 1))
+
+            if res["distraction_res"]["phone_detected"]:
+                res["distraction_state"] = res["distraction_res"]["distraction_type"]
+                res["distraction_severity"] = "HIGH"
+                res["distraction_res"]["is_distracted"] = True
+                res["dri_score"] = min(100.0, round(res["dri_score"] + 15.0, 1))
+                res["is_critical_alert"] = True
+
             hud_frame = engine.draw_hud(frame, res)
 
             rgb_frame = cv2.cvtColor(hud_frame, cv2.COLOR_BGR2RGB)

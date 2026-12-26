@@ -93,13 +93,14 @@ class MultimodalFusionEngine:
         self.gaze_away_duration = 0.0
 
         # Generic 3D Facial Model Points for Head Pose Estimation (PnP)
+        # Aligned to OpenCV camera coordinates (+X right, +Y down, +Z into screen)
         self.model_points_3d = np.array([
             (0.0, 0.0, 0.0),             # Nose tip (index 1)
-            (0.0, -330.0, -65.0),        # Chin (index 152)
-            (-225.0, 170.0, -135.0),     # Left eye outer corner (index 33)
-            (225.0, 170.0, -135.0),      # Right eye outer corner (index 263)
-            (-150.0, -150.0, -125.0),    # Left mouth corner (index 61)
-            (150.0, -150.0, -125.0),     # Right mouth corner (index 291)
+            (0.0, 330.0, 65.0),          # Chin (index 152)
+            (-225.0, -170.0, 135.0),     # Left eye outer corner (index 33)
+            (225.0, -170.0, 135.0),      # Right eye outer corner (index 263)
+            (-150.0, 150.0, 125.0),      # Left mouth corner (index 61)
+            (150.0, 150.0, 125.0),       # Right mouth corner (index 291)
         ], dtype=np.float64)
 
         # Landmark Indices for EAR & MAR
@@ -429,10 +430,12 @@ class MultimodalFusionEngine:
                 banner_msg = f"! CRITICAL: MICRO-SLEEP EPISODE ({res['eye_closed_duration']:.1f}s) !"
             elif res["distraction_res"]["is_distracted"]:
                 banner_msg = f"! DISTRACTION: {res['distraction_state'].upper()} !"
+            elif res["drowsiness_severity"] in ("HIGH", "EMERGENCY"):
+                banner_msg = f"! ALERT: {res['drowsiness_state'].upper()} !"
             else:
                 banner_msg = f"! HIGH RISK DETECTED (DRI: {res['dri_score']:.0f}%) !"
 
-            cv2.putText(hud, banner_msg, (20, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
+            cv2.putText(hud, banner_msg, (20, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
         elif res["drowsiness_severity"] == "MEDIUM" or res["distraction_severity"] == "MEDIUM":
             # Yellow Warning Banner
             cv2.rectangle(hud, (0, 0), (w, 45), (0, 180, 255), -1)
